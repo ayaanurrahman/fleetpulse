@@ -11,7 +11,8 @@ export default tseslint.config(
       '**/coverage/**',
       '**/playwright-report/**',
       '**/test-results/**',
-      '**/next-env.d.ts', // <-- Added: Next.js auto-generates this
+      '**/next-env.d.ts',
+      '**/public/**', // <-- Added: Ignore static assets (MapLibre worker)
     ],
   },
   js.configs.recommended,

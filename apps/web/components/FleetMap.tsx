@@ -2,11 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
-// A simple SVG car icon encoded as a data URI
-const CAR_ICON = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <path d="M12 2L22 20H2L12 2Z" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2"/>
-</svg>`);
+// Valid base64 encoded SVG - prevents "image could not be decoded" error
+const CAR_ICON = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMTIgMkwyMiAyMEgyTDEyIDJaIiBmaWxsPSIjM2I4MmY2IiBzdHJva2U9IiMxZTNhOGEiIHN0cm9rZS13aWR0aD0iMiIvPjwvc3ZnPg==';
 
 type DevicePosition = {
   id: string;
@@ -40,19 +37,14 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
     return initial;
   });
 
-  // Initialize Map
   useEffect(() => {
     if (map.current || !mapContainer.current) return;
 
-    // DYNAMIC IMPORT: This ensures Next.js never tries to load MapLibre on the server
     import('maplibre-gl').then(async (maplibregl) => {
       if (!mapContainer.current) return;
 
-      // FIX: Tell MapLibre where its web worker is located.
-      // This is required for bundlers like webpack and Turbopack.
-      maplibregl.setWorkerUrl(
-        new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString()
-      );
+      // Point to the static file in the public folder
+      maplibregl.setWorkerUrl('/maplibre-gl-worker.js');
 
       map.current = new maplibregl.Map({
         container: mapContainer.current,
@@ -160,7 +152,6 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
     };
   }, []);
 
-  // Socket.io Listener
   useEffect(() => {
     const socket = io('http://localhost:9091', { withCredentials: true });
 
@@ -184,7 +175,6 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
     return () => { socket.disconnect(); };
   }, []);
 
-  // Update Map Source when devices change
   useEffect(() => {
     if (!map.current || !map.current.getSource('fleet')) return;
 
