@@ -15,10 +15,10 @@ services:
     container_name: fleetpulse-mosquitto
     ports: ["1883:1883"]
     volumes:
-      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./docker/mosquitto/config:/mosquitto/config
 
   mongo-express:
-    image: mongo-express:1.0.2-20      # arm64-safe (macOS Apple Silicon)
+    image: mongo-express:1.0.2-20
     container_name: fleetpulse-mongo-express
     ports: ["8081:8081"]
     environment:

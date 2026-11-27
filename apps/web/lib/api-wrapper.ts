@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { verifyAccessToken, TokenPayload, Role } from './auth';
 
-export function withAuth(
+// Generic T allows passing route params (e.g., { params: { id: string } })
+export function withAuth<T = unknown>(
   allowedRoles: Role[],
-  handler: (req: NextRequest, user: TokenPayload) => Promise<NextResponse>
+  handler: (req: NextRequest, user: TokenPayload, context: T) => Promise<NextResponse>
 ) {
-  return async (req: NextRequest) => {
+  return async (req: NextRequest, context: T) => {
     const token = cookies().get('access_token')?.value;
     
     if (!token) {
@@ -22,6 +23,6 @@ export function withAuth(
       return NextResponse.json({ error: 'Forbidden: Insufficient role' }, { status: 403 });
     }
 
-    return handler(req, user);
+    return handler(req, user, context);
   };
 }
