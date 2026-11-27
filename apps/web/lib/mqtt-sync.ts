@@ -3,7 +3,6 @@ import fs from 'fs';
 import path from 'path';
 
 const configDir = path.join(process.cwd(), '../../docker/mosquitto/config');
-const passwdFile = path.join(configDir, 'passwd');
 const aclFile = path.join(configDir, 'acl');
 
 export function addDeviceToMqtt(username: string, password: string, orgId: string, deviceId: string) {

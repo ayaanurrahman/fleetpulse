@@ -1,13 +1,43 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { io } from 'socket.io-client';
 
 type Device = { id: string; name: string; imeiLikeId: string; status: string; lastSeenAt: Date | null };
+
+// Define the type for the socket payload
+type TelemetryEvent = {
+  meta: { orgId: string; deviceId: string };
+  timestamp: string;
+  lat: number;
+  lng: number;
+  speed: number;
+};
 
 export function DeviceList({ initialDevices }: { initialDevices: Device[] }) {
   const [devices, setDevices] = useState<Device[]>(initialDevices);
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState({ name: '', imeiLikeId: '' });
   const [creds, setCreds] = useState<{ mqttUsername: string; mqttPassword: string } | null>(null);
+
+  // Connect to Socket.io on mount
+  useEffect(() => {
+    const socket = io('http://localhost:9091', { withCredentials: true });
+
+    socket.on('connect', () => console.log('[socket] Connected to realtime gateway'));
+    
+    // Use the proper type here
+    socket.on('telemetry', (data: TelemetryEvent) => {
+      // Update the specific device in the list to 'online'
+      setDevices(prev => prev.map(d => {
+        if (d.id === data.meta.deviceId) {
+          return { ...d, status: 'online', lastSeenAt: new Date() };
+        }
+        return d;
+      }));
+    });
+
+    return () => { socket.disconnect(); };
+  }, []);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -2,6 +2,7 @@ import mqtt from 'mqtt';
 import { db } from './db.js';
 import { telemetrySchema, type Telemetry } from '@fleetpulse/shared';
 import { ObjectId } from 'mongodb';
+import { io } from './socket.js';
 
 const mqttUrl = process.env.MQTT_URL || 'mqtt://localhost:1883';
 const INGEST_USER = 'ingest';
@@ -46,14 +47,20 @@ export function startIngest() {
         voltage: parsed.voltage,
       };
 
+      // 1. Emit to Socket.io immediately (Real-time)
+      if (io) {
+        io.to(`org:${parsed.orgId}`).emit('telemetry', doc);
+      }
+
+      // 2. Buffer for Time-Series DB
       buffer.push(doc);
       processedCount++;
       
       const latency = performance.now() - start;
       latencies.push(latency);
-      if (latencies.length > 1000) latencies.shift(); // keep last 1000
+      if (latencies.length > 1000) latencies.shift();
 
-      // Update lastSeen (fire and forget)
+      // 3. Update lastSeen (fire and forget)
       if (ObjectId.isValid(parsed.deviceId)) {
         db.collection('devices').updateOne(
           { _id: new ObjectId(parsed.deviceId) },

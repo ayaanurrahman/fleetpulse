@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { withAuth } from '@/lib/api-wrapper';
@@ -24,9 +24,9 @@ export const GET = withAuth(['admin', 'operator', 'viewer'], async (req, user) =
 });
 
 // Create device
-export const POST = withAuth(['admin'], async (req, user) => {
+export const POST = withAuth(['admin'], async (_req, user) => {
   try {
-    const body = await req.json();
+    const body = await _req.json();
     const { name, imeiLikeId } = createDeviceSchema.parse(body);
 
     const deviceId = new ObjectId();
