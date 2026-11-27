@@ -2,9 +2,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
-// Valid base64 encoded SVG - prevents "image could not be decoded" error
-const CAR_ICON = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMTIgMkwyMiAyMEgyTDEyIDJaIiBmaWxsPSIjM2I4MmY2IiBzdHJva2U9IiMxZTNhOGEiIHN0cm9rZS13aWR0aD0iMiIvPjwvc3ZnPg==';
-
 type DevicePosition = {
   id: string;
   name: string;
@@ -53,13 +50,32 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
         zoom: 12,
       });
 
-      map.current.on('load', async () => {
+      map.current.on('load', () => {
         if (!map.current) return;
 
         try {
-          const image = await map.current.loadImage(CAR_ICON);
+          // Draw the icon dynamically with Canvas to guarantee zero decoding errors
           if (!map.current.hasImage('car-icon')) {
-            map.current.addImage('car-icon', image.data);
+            const size = 24;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.beginPath();
+              ctx.moveTo(12, 2);
+              ctx.lineTo(22, 20);
+              ctx.lineTo(2, 20);
+              ctx.closePath();
+              ctx.fillStyle = '#3b82f6'; // blue
+              ctx.fill();
+              ctx.strokeStyle = '#1e3a8a'; // dark blue
+              ctx.lineWidth = 2;
+              ctx.stroke();
+              
+              // Add the canvas data directly to MapLibre
+              map.current.addImage('car-icon', ctx.getImageData(0, 0, size, size));
+            }
           }
 
           map.current.addSource('fleet', {
@@ -106,7 +122,7 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
               'icon-rotate': ['get', 'heading'],
               'icon-rotation-alignment': 'map',
               'icon-allow-overlap': true,
-              'icon-size': 0.8,
+              'icon-size': 1.2,
             },
           });
 
@@ -139,7 +155,7 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
             if (map.current) map.current.getCanvas().style.cursor = '';
           });
         } catch (err) {
-          console.error('Failed to load map image', err);
+          console.error('Failed to load map assets', err);
         }
       });
     });
