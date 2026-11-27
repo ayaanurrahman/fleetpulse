@@ -3,7 +3,13 @@ import { cookies } from 'next/headers';
 import { verifyAccessToken } from '@/lib/auth';
 import { getDeviceStatus } from '@/lib/device-utils';
 import { OverviewCards } from '@/components/OverviewCards';
-import { FleetMap } from '@/components/FleetMap';
+import dynamic from 'next/dynamic';
+
+// Dynamically import the map with SSR disabled to prevent Next.js from rendering it on the server
+const FleetMap = dynamic(() => import('@/components/FleetMap').then(m => m.FleetMap), {
+  ssr: false,
+  loading: () => <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#888' }}>Loading map...</div>
+});
 
 export default async function Overview() {
   const token = cookies().get('access_token')?.value;
