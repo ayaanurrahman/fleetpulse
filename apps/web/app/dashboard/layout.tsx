@@ -4,14 +4,16 @@ import { redirect } from 'next/navigation';
 import { verifyAccessToken } from '@/lib/auth';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const token = cookies().get('access_token')?.value;
+  const cookieStore = await cookies();
+  const token = cookieStore.get('access_token')?.value;
   const payload = token ? await verifyAccessToken(token) : null;
   if (!payload) redirect('/login');
 
   const handleLogout = async () => {
     'use server';
-    cookies().delete('access_token');
-    cookies().delete('refresh_token');
+    const store = await cookies();
+    store.delete('access_token');
+    store.delete('refresh_token');
     redirect('/login');
   };
 

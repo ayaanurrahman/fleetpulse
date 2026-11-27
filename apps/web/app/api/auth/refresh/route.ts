@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { verifyRefreshToken, signAccessToken, signRefreshToken } from '@/lib/auth';
 
 export async function POST() {
-  const refreshToken = cookies().get('refresh_token')?.value;
+  const refreshToken = (await cookies()).get('refresh_token')?.value;
   if (!refreshToken) return NextResponse.json({ error: 'No refresh token' }, { status: 401 });
 
   const payload = await verifyRefreshToken(refreshToken);
@@ -14,8 +14,8 @@ export async function POST() {
   const newAccess = await signAccessToken(newPayload);
   const newRefresh = await signRefreshToken(newPayload);
 
-  cookies().set('access_token', newAccess, { httpOnly: true, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 15 * 60 });
-  cookies().set('refresh_token', newRefresh, { httpOnly: true, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 7 * 24 * 60 * 60 });
+  (await cookies()).set('access_token', newAccess, { httpOnly: true, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 15 * 60 });
+  (await cookies()).set('refresh_token', newRefresh, { httpOnly: true, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 7 * 24 * 60 * 60 });
 
   return NextResponse.json({ success: true });
 }
