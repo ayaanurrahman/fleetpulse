@@ -16,14 +16,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   };
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: '#f4f4f5' }}>
-      <aside style={{ width: 240, background: '#18181b', color: '#fff', padding: 24 }}>
-        <h2 style={{ marginBottom: 32, fontSize: 20 }}>FleetPulse</h2>
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Link href="/dashboard" style={{ color: '#a1a1aa', textDecoration: 'none' }}>Overview</Link>
-          <Link href="/dashboard/devices" style={{ color: '#fff', textDecoration: 'none', fontWeight: 'bold' }}>Devices</Link>
+    <div style={{ display: 'flex', height: 'calc(100vh - 57px)', background: '#f4f4f5' }}>
+      <aside style={{ width: 240, background: '#18181b', color: '#fff', padding: 24, display: 'flex', flexDirection: 'column' }}>
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1 }}>
+          <Link href="/dashboard" style={{ color: '#fff', textDecoration: 'none', fontWeight: 'bold' }}>Overview</Link>
+          <Link href="/dashboard/devices" style={{ color: '#a1a1aa', textDecoration: 'none' }}>Devices</Link>
         </nav>
-        <form action={handleLogout} style={{ marginTop: 'auto', position: 'absolute', bottom: 24 }}>
+        <form action={handleLogout}>
           <button type="submit" style={{ background: 'none', border: 'none', color: '#a1a1aa', cursor: 'pointer', padding: 0 }}>
             Sign out
           </button>

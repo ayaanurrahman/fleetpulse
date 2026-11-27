@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import './globals.css';
 
 export const metadata = {
@@ -13,7 +14,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <header style={{ background: '#fff', padding: '16px 32px', borderBottom: '1px solid #ddd' }}>
           <strong>FleetPulse</strong>
         </header>
-        <main style={{ padding: 32 }}>{children}</main>
+        <main>{children}</main>
       </body>
     </html>
   );

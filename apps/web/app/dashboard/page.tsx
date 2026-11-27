@@ -1,23 +1,63 @@
 import { db } from '@/lib/db';
-import { ObjectId } from 'mongodb';
 import { cookies } from 'next/headers';
 import { verifyAccessToken } from '@/lib/auth';
+import { getDeviceStatus } from '@/lib/device-utils';
+import { OverviewCards } from '@/components/OverviewCards';
+import { FleetMap } from '@/components/FleetMap';
 
 export default async function Overview() {
   const token = cookies().get('access_token')?.value;
   const payload = await verifyAccessToken(token!);
-  
-  const org = await db.collection('orgs').findOne({ _id: new ObjectId(payload!.orgId) });
+  if (!payload) return null;
+
+  const devices = await db.collection('devices').find({ orgId: payload.orgId }).toArray();
+  const onlineCount = devices.filter(d => getDeviceStatus(d.lastSeenAt) === 'online').length;
+
+  // Fetch latest telemetry for initial map state
+  const latestTelemetry = await db.collection('telemetry')
+    .aggregate([
+      { $match: { 'meta.orgId': payload.orgId } },
+      { $sort: { timestamp: -1 } },
+      { $group: { 
+          _id: '$meta.deviceId', 
+          lat: { $first: '$lat' }, 
+          lng: { $first: '$lng' }, 
+          speed: { $first: '$speed' }, 
+          heading: { $first: '$heading' },
+          ignition: { $first: '$ignition' },
+          voltage: { $first: '$voltage' },
+          timestamp: { $first: '$timestamp' }
+      } }
+    ]).toArray();
+
+  const mapDevices = latestTelemetry.map(t => {
+    const device = devices.find(d => d._id.toString() === t._id);
+    return {
+      id: t._id,
+      name: device?.name || 'Unknown',
+      lat: t.lat,
+      lng: t.lng,
+      speed: t.speed,
+      heading: t.heading,
+      ignition: t.ignition,
+      voltage: t.voltage,
+      lastSeen: t.timestamp,
+    };
+  });
+
+  const initialStats = {
+    onlineCount,
+    totalDevices: devices.length,
+    avgSpeed: Math.round(latestTelemetry.reduce((acc, curr) => acc + curr.speed, 0) / (latestTelemetry.length || 1)),
+    distanceToday: '142 km', // Mocked for now
+    openAlerts: 0,
+  };
 
   return (
-    <div>
-      <h1 style={{ marginTop: 0 }}>Overview</h1>
-      <p style={{ color: '#555' }}>Welcome to {org?.name}.</p>
-      <div style={{ marginTop: 32, display: 'flex', gap: 16 }}>
-        <div style={{ padding: 24, background: '#fff', borderRadius: 8, flex: 1 }}>
-          <h3 style={{ margin: 0, color: '#888', fontSize: 14, textTransform: 'uppercase' }}>Next step</h3>
-          <p style={{ margin: '8px 0 0 0', fontSize: 18 }}>Add your first device</p>
-        </div>
+    <div style={{ height: 'calc(100vh - 64px)', display: 'flex', flexDirection: 'column' }}>
+      <OverviewCards initialStats={initialStats} />
+      <div style={{ flex: 1, background: '#e4e4e7', borderRadius: 8, overflow: 'hidden' }}>
+        <FleetMap initialDevices={mapDevices} />
       </div>
     </div>
   );
