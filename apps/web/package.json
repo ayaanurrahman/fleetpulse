@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3000",
+    "dev": "next dev --webpack -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "eslint .",
@@ -16,18 +16,18 @@
     "bcryptjs": "^3.0.3",
     "jose": "^6.2.18",
     "maplibre-gl": "^6.20.0",
-    "mongodb": "^6.9.0",
-    "next": "^15.1.6",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "socket.io-client": "^4.8.1",
-    "zod": "^3.23.8"
+    "mongodb": "^7.9.1",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io-client": "^4.8.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^3.0.0",
-    "@types/node": "20.16.10",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
+    "@types/node": "26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "typescript": "5.5.4",
     "vitest": "2.1.2"
   }

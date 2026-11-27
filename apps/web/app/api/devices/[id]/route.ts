@@ -3,9 +3,10 @@ import { db } from '@/lib/db';
 import { withAuth } from '@/lib/api-wrapper';
 import { ObjectId } from 'mongodb';
 
-export const DELETE = withAuth<{ params: { id: string } }>(['admin'], async (req, user, context) => {
-  const { id } = context.params;
-  
+// Next.js 16: context.params is now a Promise
+export const DELETE = withAuth<{ params: Promise<{ id: string }> }>(['admin'], async (req, user, context) => {
+  const { id } = await context.params; // <-- Await the params
+
   if (!id || !ObjectId.isValid(id)) {
     return NextResponse.json({ error: 'Invalid ID' }, { status: 400 });
   }

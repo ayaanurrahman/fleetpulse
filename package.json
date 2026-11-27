@@ -2,7 +2,9 @@
   "name": "fleetpulse",
   "private": true,
   "packageManager": "pnpm@9.12.0",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "pnpm docker:up && turbo run dev",
     "build": "turbo run build",
@@ -19,7 +21,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.12.0",
-    "@playwright/test": "1.47.2",
+    "@playwright/test": "1.65.1",
     "eslint": "9.12.0",
     "prettier": "3.3.3",
     "turbo": "2.1.3",
