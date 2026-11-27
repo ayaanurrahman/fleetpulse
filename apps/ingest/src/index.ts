@@ -1,8 +1,12 @@
-import { config } from './config.js';
+import 'dotenv/config';
+import { initDb } from './db.js';
+import { startIngest } from './mqtt.js';
+import { startMetricsServer } from './metrics.js';
 
-console.log('[ingest] starting with', {
-  mqtt: config.MQTT_URL,
-  mongo: `${config.MONGO_URL}/${config.MONGO_DB}`,
-});
+async function main() {
+  await initDb();
+  const { getMetrics } = startIngest();
+  startMetricsServer(getMetrics);
+}
 
-// Phase 3: MQTT subscribe → Zod validate → batched Mongo writes → rules engine.
+main().catch(console.error);

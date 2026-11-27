@@ -1,10 +1,8 @@
 import { z } from 'zod';
 
-/**
- * Phase 0 placeholder: the shape ingest will validate against.
- * Extended in Phase 3 with deviceId, orgId, etc.
- */
 export const telemetrySchema = z.object({
+  orgId: z.string(),
+  deviceId: z.string(),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   speed: z.number().nonnegative(),

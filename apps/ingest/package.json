@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@fleetpulse/shared": "workspace:*",
+    "dotenv": "^18.0.10",
     "mongodb": "6.9.0",
     "mqtt": "5.10.1",
     "zod": "3.23.8"
