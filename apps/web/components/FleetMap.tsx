@@ -40,13 +40,12 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
     import('maplibre-gl').then(async (maplibregl) => {
       if (!mapContainer.current) return;
 
-      // Point to the static file in the public folder
       maplibregl.setWorkerUrl('/maplibre-gl-worker.js');
 
       map.current = new maplibregl.Map({
         container: mapContainer.current,
         style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
-        center: [23.9, 54.9], // Kaunas
+        center: [23.9, 54.9],
         zoom: 12,
       });
 
@@ -54,7 +53,6 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
         if (!map.current) return;
 
         try {
-          // Draw the icon dynamically with Canvas to guarantee zero decoding errors
           if (!map.current.hasImage('car-icon')) {
             const size = 24;
             const canvas = document.createElement('canvas');
@@ -67,93 +65,94 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
               ctx.lineTo(22, 20);
               ctx.lineTo(2, 20);
               ctx.closePath();
-              ctx.fillStyle = '#3b82f6'; // blue
+              ctx.fillStyle = '#3b82f6';
               ctx.fill();
-              ctx.strokeStyle = '#1e3a8a'; // dark blue
+              ctx.strokeStyle = '#1e3a8a';
               ctx.lineWidth = 2;
               ctx.stroke();
-              
-              // Add the canvas data directly to MapLibre
               map.current.addImage('car-icon', ctx.getImageData(0, 0, size, size));
             }
           }
 
-          map.current.addSource('fleet', {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-            cluster: true,
-            clusterMaxZoom: 14,
-            clusterRadius: 50,
-          });
+          // GUARD: Prevent React Strict Mode double-mounting errors
+          if (!map.current.getSource('fleet')) {
+            map.current.addSource('fleet', {
+              type: 'geojson',
+              data: { type: 'FeatureCollection', features: [] },
+              cluster: true,
+              clusterMaxZoom: 14,
+              clusterRadius: 50,
+            });
 
-          map.current.addLayer({
-            id: 'clusters',
-            type: 'circle',
-            source: 'fleet',
-            filter: ['has', 'point_count'],
-            paint: {
-              'circle-color': '#3b82f6',
-              'circle-radius': ['step', ['get', 'point_count'], 20, 10, 30, 50, 40],
-              'circle-stroke-width': 2,
-              'circle-stroke-color': '#fff',
-            },
-          });
+            map.current.addLayer({
+              id: 'clusters',
+              type: 'circle',
+              source: 'fleet',
+              filter: ['has', 'point_count'],
+              paint: {
+                'circle-color': '#3b82f6',
+                'circle-radius': ['step', ['get', 'point_count'], 20, 10, 30, 50, 40],
+                'circle-stroke-width': 2,
+                'circle-stroke-color': '#fff',
+              },
+            });
 
-          map.current.addLayer({
-            id: 'cluster-count',
-            type: 'symbol',
-            source: 'fleet',
-            filter: ['has', 'point_count'],
-            layout: {
-              'text-field': '{point_count_abbreviated}',
-              'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
-              'text-size': 12,
-            },
-            paint: { 'text-color': '#fff' },
-          });
+            map.current.addLayer({
+              id: 'cluster-count',
+              type: 'symbol',
+              source: 'fleet',
+              filter: ['has', 'point_count'],
+              layout: {
+                'text-field': '{point_count_abbreviated}',
+                'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
+                'text-size': 12,
+              },
+              paint: { 'text-color': '#fff' },
+            });
 
-          map.current.addLayer({
-            id: 'unclustered-point',
-            type: 'symbol',
-            source: 'fleet',
-            filter: ['!', ['has', 'point_count']],
-            layout: {
-              'icon-image': 'car-icon',
-              'icon-rotate': ['get', 'heading'],
-              'icon-rotation-alignment': 'map',
-              'icon-allow-overlap': true,
-              'icon-size': 1.2,
-            },
-          });
+            map.current.addLayer({
+              id: 'unclustered-point',
+              type: 'symbol',
+              source: 'fleet',
+              filter: ['!', ['has', 'point_count']],
+              layout: {
+                'icon-image': 'car-icon',
+                'icon-rotate': ['get', 'heading'],
+                'icon-rotation-alignment': 'map',
+                'icon-allow-overlap': true,
+                'icon-size': 1.2,
+              },
+            });
 
-          map.current.on('click', 'unclustered-point', (e) => {
-            if (!e.features || !e.features[0] || !map.current) return;
-            const feature = e.features[0];
-            const coords = feature.geometry as { coordinates: [number, number] };
-            const props = feature.properties;
-            if (!props || !coords) return;
+            map.current.on('click', 'unclustered-point', (e) => {
+              if (!e.features || !e.features[0] || !map.current) return;
+              const feature = e.features[0];
+              const coords = feature.geometry as { coordinates: [number, number] };
+              const props = feature.properties;
+              if (!props || !coords) return;
 
-            new maplibregl.Popup()
-              .setLngLat(coords.coordinates)
-              .setHTML(`
-                <div style="font-family: sans-serif; font-size: 14px;">
-                  <strong style="font-size: 16px;">${props.name}</strong><br/>
-                  <hr style="margin: 8px 0;"/>
-                  Speed: ${Math.round(props.speed)} km/h<br/>
-                  Ignition: ${props.ignition ? 'ON' : 'OFF'}<br/>
-                  Voltage: ${Number(props.voltage).toFixed(1)} V<br/>
-                  Last seen: ${new Date(props.lastSeen).toLocaleTimeString()}
-                </div>
-              `)
-              .addTo(map.current);
-          });
+              new maplibregl.Popup()
+                .setLngLat(coords.coordinates)
+                .setHTML(`
+                  <div style="font-family: sans-serif; font-size: 14px;">
+                    <strong style="font-size: 16px;">${props.name}</strong><br/>
+                    <hr style="margin: 8px 0;"/>
+                    Speed: ${Math.round(props.speed)} km/h<br/>
+                    Ignition: ${props.ignition ? 'ON' : 'OFF'}<br/>
+                    Voltage: ${Number(props.voltage).toFixed(1)} V<br/>
+                    Last seen: ${new Date(props.lastSeen).toLocaleTimeString()}
+                  </div>
+                `)
+                .addTo(map.current);
+            });
 
-          map.current.on('mouseenter', 'unclustered-point', () => {
-            if (map.current) map.current.getCanvas().style.cursor = 'pointer';
-          });
-          map.current.on('mouseleave', 'unclustered-point', () => {
-            if (map.current) map.current.getCanvas().style.cursor = '';
-          });
+            map.current.on('mouseenter', 'unclustered-point', () => {
+              if (map.current) map.current.getCanvas().style.cursor = 'pointer';
+            });
+            map.current.on('mouseleave', 'unclustered-point', () => {
+              if (map.current) map.current.getCanvas().style.cursor = '';
+            });
+          }
         } catch (err) {
           console.error('Failed to load map assets', err);
         }
