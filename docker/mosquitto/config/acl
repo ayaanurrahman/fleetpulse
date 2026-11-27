@@ -4,3 +4,6 @@ topic write fleet/6b09d589ae681da2f0a1cdf6/6b09d7ddda5bbdd502c2e6ab/telemetry
 
 user ingest
 topic read fleet/#
+
+user dev_b5ab8d
+topic write fleet/6b09d589ae681da2f0a1cdf6/6b09da344f5b1db58bb5ab8d/telemetry
