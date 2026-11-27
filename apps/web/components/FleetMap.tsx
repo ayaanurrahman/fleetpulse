@@ -45,8 +45,14 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
     if (map.current || !mapContainer.current) return;
 
     // DYNAMIC IMPORT: This ensures Next.js never tries to load MapLibre on the server
-    import('maplibre-gl').then((maplibregl) => {
+    import('maplibre-gl').then(async (maplibregl) => {
       if (!mapContainer.current) return;
+
+      // FIX: Tell MapLibre where its web worker is located.
+      // This is required for bundlers like webpack and Turbopack.
+      maplibregl.setWorkerUrl(
+        new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString()
+      );
 
       map.current = new maplibregl.Map({
         container: mapContainer.current,
