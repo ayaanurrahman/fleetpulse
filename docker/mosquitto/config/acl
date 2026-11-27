@@ -7,3 +7,6 @@ topic read fleet/#
 
 user dev_b5ab8d
 topic write fleet/6b09d589ae681da2f0a1cdf6/6b09da344f5b1db58bb5ab8d/telemetry
+
+user dev_a1770e
+topic write fleet/6b09d589ae681da2f0a1cdf6/6b09e5f80ffbdd613ca1770e/telemetry

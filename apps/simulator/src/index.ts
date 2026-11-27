@@ -25,7 +25,7 @@ async function run() {
     });
 
     let lat = 54.6872 + (Math.random() - 0.5) * 0.05;
-    let lng = 25.2797 + (Math.random() - 0.5) * 0.05;
+    let lng = 23.9 + (Math.random() - 0.5) * 0.05;
     let heading = Math.random() * 360;
     const speed = 40; // Fixed speed
 

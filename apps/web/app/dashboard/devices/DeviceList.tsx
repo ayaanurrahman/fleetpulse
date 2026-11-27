@@ -4,7 +4,6 @@ import { io } from 'socket.io-client';
 
 type Device = { id: string; name: string; imeiLikeId: string; status: string; lastSeenAt: Date | null };
 
-// Define the type for the socket payload
 type TelemetryEvent = {
   meta: { orgId: string; deviceId: string };
   timestamp: string;
@@ -19,21 +18,23 @@ export function DeviceList({ initialDevices }: { initialDevices: Device[] }) {
   const [form, setForm] = useState({ name: '', imeiLikeId: '' });
   const [creds, setCreds] = useState<{ mqttUsername: string; mqttPassword: string } | null>(null);
 
-  // Connect to Socket.io on mount
   useEffect(() => {
     const socket = io('http://localhost:9091', { withCredentials: true });
 
-    socket.on('connect', () => console.log('[socket] Connected to realtime gateway'));
-    
-    // Use the proper type here
     socket.on('telemetry', (data: TelemetryEvent) => {
-      // Update the specific device in the list to 'online'
       setDevices(prev => prev.map(d => {
-        if (d.id === data.meta.deviceId) {
-          return { ...d, status: 'online', lastSeenAt: new Date() };
-        }
+        if (d.id === data.meta.deviceId) return { ...d, status: 'online', lastSeenAt: new Date() };
         return d;
       }));
+    });
+
+    // Listen for new devices created by other users/tabs
+    socket.on('device_created', (data: { _id: string; name: string; imeiLikeId: string }) => {
+      setDevices(prev => {
+        // Prevent duplicates if we created it ourselves
+        if (prev.some(d => d.id === data._id)) return prev;
+        return [...prev, { id: data._id, name: data.name, imeiLikeId: data.imeiLikeId, status: 'offline', lastSeenAt: null }];
+      });
     });
 
     return () => { socket.disconnect(); };

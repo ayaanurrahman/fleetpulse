@@ -12,7 +12,6 @@ const createDeviceSchema = z.object({
   imeiLikeId: z.string().min(5),
 });
 
-// List devices
 export const GET = withAuth(['admin', 'operator', 'viewer'], async (req, user) => {
   const devices = await db.collection('devices').find({ orgId: user.orgId }).toArray();
   const parsed = devices.map(d => ({
@@ -23,17 +22,16 @@ export const GET = withAuth(['admin', 'operator', 'viewer'], async (req, user) =
   return NextResponse.json(parsed);
 });
 
-// Create device
-export const POST = withAuth(['admin'], async (_req, user) => {
+export const POST = withAuth(['admin'], async (req, user) => {
   try {
-    const body = await _req.json();
+    const body = await req.json();
     const { name, imeiLikeId } = createDeviceSchema.parse(body);
 
     const deviceId = new ObjectId();
     const mqttUsername = `dev_${deviceId.toString().slice(-6)}`;
     const mqttPassword = crypto.randomBytes(8).toString('hex');
 
-    await db.collection('devices').insertOne({
+    const newDevice = {
       _id: deviceId,
       orgId: user.orgId,
       name,
@@ -42,10 +40,21 @@ export const POST = withAuth(['admin'], async (_req, user) => {
       mqttPassword,
       lastSeenAt: null,
       createdAt: new Date(),
-    });
+    };
 
-    // Register with Mosquitto
+    await db.collection('devices').insertOne(newDevice);
     addDeviceToMqtt(mqttUsername, mqttPassword, user.orgId, deviceId.toString());
+
+    // Broadcast to other browser windows
+    fetch('http://localhost:9091/api/broadcast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        room: `org:${user.orgId}`,
+        event: 'device_created',
+        payload: { ...newDevice, _id: deviceId.toString(), status: 'offline' }
+      })
+    }).catch(console.error);
 
     return NextResponse.json({
       success: true,
