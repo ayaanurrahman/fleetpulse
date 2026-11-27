@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import './globals.css';
 
 export const metadata = {
   title: 'FleetPulse',
@@ -8,7 +9,12 @@ export const metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: 'system-ui, sans-serif' }}>{children}</body>
+      <body style={{ margin: 0, fontFamily: 'system-ui, sans-serif', background: '#f9f9f9' }}>
+        <header style={{ background: '#fff', padding: '16px 32px', borderBottom: '1px solid #ddd' }}>
+          <strong>FleetPulse</strong>
+        </header>
+        <main style={{ padding: 32 }}>{children}</main>
+      </body>
     </html>
   );
 }

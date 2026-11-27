@@ -1,15 +1,13 @@
+import Link from 'next/link';
+
 export default function Home() {
   return (
-    <main style={{ padding: 32 }}>
-      <h1 style={{ margin: 0 }}>FleetPulse</h1>
-      <p style={{ color: '#555' }}>
-        Phase 0 skeleton. Live map arrives in Phase 6.
-      </p>
-      <ul style={{ color: '#777', lineHeight: 1.8 }}>
-        <li>Mongo Express → <code>http://localhost:8081</code></li>
-        <li>MQTT broker → <code>mqtt://localhost:1883</code></li>
-        <li>API / DB → <code>mongodb://localhost:27017</code></li>
-      </ul>
-    </main>
+    <div>
+      <h1>Welcome to FleetPulse</h1>
+      <p>Phase 1: Auth & Organisations is complete.</p>
+      <div style={{ marginTop: 20, display: 'flex', gap: 16 }}>
+        <Link href="/login" style={{ padding: '10px 20px', background: '#000', color: '#fff', textDecoration: 'none', borderRadius: 6 }}>Log In</Link>
+      </div>
+    </div>
   );
 }
