@@ -25,7 +25,9 @@ jobs:
           pnpm typecheck
 
       - name: Start Docker (Mosquitto/Mongo)
-        run: docker compose up -d
+        run: |
+          chmod 600 docker/mosquitto/config/passwd
+          docker compose up -d
 
       - name: Wait for Mongo & Mosquitto
         run: sleep 5
