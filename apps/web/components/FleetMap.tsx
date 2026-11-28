@@ -19,10 +19,15 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
     return initial;
   });
 
+  // Drawing state
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [polygonCoords, setPolygonCoords] = useState<[number, number][]>([]);
+
+  // Initialize Map
   useEffect(() => {
     if (map.current || !mapContainer.current) return;
 
-    Promise.all([import('maplibre-gl'), import('@mapbox/mapbox-gl-draw')]).then(([maplibregl, MapboxDraw]) => {
+    import('maplibre-gl').then((maplibregl) => {
       if (!mapContainer.current) return;
 
       maplibregl.setWorkerUrl('/maplibre-gl-worker.js');
@@ -33,32 +38,11 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
         center: [23.9, 54.9], zoom: 12,
       });
 
-      const Draw = MapboxDraw.default;
-      const draw = new Draw({ displayControlsDefault: false, controls: { polygon: true, trash: true } });
-      
-      // Use import() for the IControl type to avoid namespace issues with dynamic imports
-      map.current.addControl(draw as unknown as import('maplibre-gl').IControl, 'top-right');
-
-      // Cast the event handler to bypass MapLibre's strict event types for Mapbox Draw
-      (map.current as unknown as { on: (event: string, cb: (e: unknown) => void) => void }).on('draw.create', async (e: unknown) => {
-        const evt = e as { features: GeoJSON.Feature[] };
-        const feature = evt.features?.[0];
-        if (!feature || !feature.geometry) return;
-        
-        const name = prompt('Geofence Name:');
-        if (!name) return;
-
-        await fetch('/api/geofences', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, geometry: feature.geometry }),
-        });
-      });
-
       map.current.on('load', () => {
         if (!map.current) return;
 
         try {
+          // 1. Draw Car Icon
           if (!map.current.hasImage('car-icon')) {
             const size = 24; const canvas = document.createElement('canvas');
             canvas.width = size; canvas.height = size;
@@ -71,6 +55,7 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
             }
           }
 
+          // 2. Fleet Layer
           if (!map.current.getSource('fleet')) {
             map.current.addSource('fleet', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterMaxZoom: 14, clusterRadius: 50 });
             map.current.addLayer({ id: 'clusters', type: 'circle', source: 'fleet', filter: ['has', 'point_count'], paint: { 'circle-color': '#3b82f6', 'circle-radius': ['step', ['get', 'point_count'], 20, 10, 30, 50, 40], 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
@@ -80,20 +65,22 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
             map.current.on('click', 'unclustered-point', (e) => {
               if (!e.features || !e.features[0] || !map.current) return;
               const feature = e.features[0];
-              
-              // Strict geometry check
               if (feature.geometry.type !== 'Point') return;
               const coords = feature.geometry as GeoJSON.Point;
-              
               const props = feature.properties;
               if (!props || !coords) return;
 
-              new maplibregl.Popup()
-                .setLngLat(coords.coordinates as [number, number])
-                .setHTML(`<div style="font-family: sans-serif; font-size: 14px;"><strong style="font-size: 16px;">${props.name}</strong><br/><hr style="margin: 8px 0;"/>Speed: ${Math.round(props.speed)} km/h<br/>Ignition: ${props.ignition ? 'ON' : 'OFF'}<br/>Voltage: ${Number(props.voltage).toFixed(1)} V<br/>Last seen: ${new Date(props.lastSeen).toLocaleTimeString()}</div>`)
-                .addTo(map.current);
+              new maplibregl.Popup().setLngLat(coords.coordinates as [number, number]).setHTML(`<div style="font-family: sans-serif; font-size: 14px;"><strong style="font-size: 16px;">${props.name}</strong><br/><hr style="margin: 8px 0;"/>Speed: ${Math.round(props.speed)} km/h<br/>Ignition: ${props.ignition ? 'ON' : 'OFF'}<br/>Voltage: ${Number(props.voltage).toFixed(1)} V<br/>Last seen: ${new Date(props.lastSeen).toLocaleTimeString()}</div>`).addTo(map.current);
             });
           }
+
+          // 3. Draft Geofence Layer (for drawing)
+          if (!map.current.getSource('draft-geofence')) {
+            map.current.addSource('draft-geofence', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+            map.current.addLayer({ id: 'draft-geofence-fill', type: 'fill', source: 'draft-geofence', paint: { 'fill-color': '#22c55e', 'fill-opacity': 0.2 } });
+            map.current.addLayer({ id: 'draft-geofence-line', type: 'line', source: 'draft-geofence', paint: { 'line-color': '#16a34a', 'line-width': 2 } });
+          }
+
         } catch (err) { console.error('Failed to load map assets', err); }
       });
     });
@@ -101,6 +88,87 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
     return () => { if (map.current) { map.current.remove(); map.current = null; } };
   }, []);
 
+  // Listen to map clicks for drawing
+  useEffect(() => {
+    const mapInstance = map.current;
+    if (!mapInstance) return;
+
+    const handleMapClick = (e: import('maplibre-gl').MapMouseEvent) => {
+      if (!isDrawing) return;
+      setPolygonCoords(prev => [...prev, [e.lngLat.lng, e.lngLat.lat]]);
+    };
+
+    mapInstance.on('click', handleMapClick);
+    return () => { mapInstance.off('click', handleMapClick); };
+  }, [isDrawing]);
+
+  // Update Draft Polygon Source
+  useEffect(() => {
+    if (!map.current || !map.current.getSource('draft-geofence')) return;
+    
+    if (polygonCoords.length === 0) {
+      (map.current.getSource('draft-geofence') as import('maplibre-gl').GeoJSONSource).setData({ type: 'FeatureCollection', features: [] });
+      return;
+    }
+
+    const features: GeoJSON.Feature[] = [];
+    // Draw lines between points
+    if (polygonCoords.length > 1) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: polygonCoords },
+        properties: {}
+      });
+    }
+    // Draw the polygon if closed (3+ points)
+    if (polygonCoords.length > 2) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: [[...polygonCoords, polygonCoords[0] as [number, number]]] },
+        properties: {}
+      });
+    }
+
+    (map.current.getSource('draft-geofence') as import('maplibre-gl').GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features
+    });
+  }, [polygonCoords]);
+
+  const startDrawing = () => {
+    setPolygonCoords([]);
+    setIsDrawing(true);
+  };
+
+  const cancelDrawing = () => {
+    setIsDrawing(false);
+    setPolygonCoords([]);
+    if (map.current && map.current.getSource('draft-geofence')) {
+      (map.current.getSource('draft-geofence') as import('maplibre-gl').GeoJSONSource).setData({ type: 'FeatureCollection', features: [] });
+    }
+  };
+
+  const saveGeofence = async () => {
+    if (polygonCoords.length < 3) return;
+    const name = prompt('Geofence Name:');
+    if (!name) return;
+
+    const geometry = {
+      type: 'Polygon',
+      coordinates: [[...polygonCoords, polygonCoords[0] as [number, number]]] // close the polygon
+    };
+
+    await fetch('/api/geofences', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, geometry }),
+    });
+
+    cancelDrawing(); // Reset state
+    alert('Geofence saved!');
+  };
+
+  // Socket.io Listener
   useEffect(() => {
     const socket = io('http://localhost:9091', { withCredentials: true });
     socket.on('telemetry', (data: TelemetryEvent) => {
@@ -109,11 +177,30 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
     return () => { socket.disconnect(); };
   }, []);
 
+  // Update Map Source when devices change
   useEffect(() => {
     if (!map.current || !map.current.getSource('fleet')) return;
     const features = Object.values(devices).map(d => ({ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [d.lng, d.lat] }, properties: { id: d.id, name: d.name, speed: d.speed, heading: d.heading, ignition: d.ignition, voltage: d.voltage, lastSeen: d.lastSeen } }));
     (map.current.getSource('fleet') as import('maplibre-gl').GeoJSONSource).setData({ type: 'FeatureCollection', features });
   }, [devices]);
 
-  return <div ref={mapContainer} style={{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden' }} />;
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      {/* Native Drawing Controls */}
+      <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 10, background: '#fff', padding: 8, borderRadius: 8, boxShadow: '0 2px 4px rgba(0,0,0,0.2)', display: 'flex', gap: 8 }}>
+        {!isDrawing ? (
+          <button onClick={startDrawing} style={{ padding: '8px 16px', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontWeight: 'bold' }}>+ Draw Geofence</button>
+        ) : (
+          <>
+            <span style={{ fontSize: 14, alignSelf: 'center', color: '#666', marginRight: 8 }}>Click map to draw.</span>
+            <button onClick={saveGeofence} disabled={polygonCoords.length < 3} style={{ padding: '8px 16px', background: polygonCoords.length < 3 ? '#ccc' : '#16a34a', color: '#fff', border: 'none', borderRadius: 4, cursor: polygonCoords.length < 3 ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}>Save</button>
+            <button onClick={cancelDrawing} style={{ padding: '8px 16px', background: '#ef4444', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontWeight: 'bold' }}>Cancel</button>
+          </>
+        )}
+      </div>
+
+      {/* The Map Container */}
+      <div ref={mapContainer} style={{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden' }} />
+    </div>
+  );
 }
