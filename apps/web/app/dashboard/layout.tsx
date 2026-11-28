@@ -25,6 +25,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <Link href="/dashboard/devices" style={{ color: '#a1a1aa', textDecoration: 'none' }}>Devices</Link>
           <Link href="/dashboard/alerts" style={{ color: '#a1a1aa', textDecoration: 'none' }}>Alerts</Link>
           <Link href="/dashboard/rules" style={{ color: '#a1a1aa', textDecoration: 'none' }}>Rules</Link>
+          <Link href="/dashboard/history" style={{ color: '#a1a1aa', textDecoration: 'none' }}>History</Link>
         </nav>
         <form action={handleLogout}>
           <button type="submit" style={{ background: 'none', border: 'none', color: '#a1a1aa', cursor: 'pointer', padding: 0 }}>
