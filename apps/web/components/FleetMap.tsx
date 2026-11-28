@@ -172,6 +172,7 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
   useEffect(() => {
     const socket = io('http://localhost:9091', { withCredentials: true });
     socket.on('telemetry', (data: TelemetryEvent) => {
+      if (!data || !data.meta || !data.meta.deviceId) return;
       setDevices(prev => ({ ...prev, [data.meta.deviceId]: { id: data.meta.deviceId, name: prev[data.meta.deviceId]?.name || 'Unknown', lat: data.lat, lng: data.lng, speed: data.speed, heading: data.heading, ignition: data.ignition, voltage: data.voltage, lastSeen: data.timestamp } }));
     });
     return () => { socket.disconnect(); };

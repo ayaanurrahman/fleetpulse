@@ -4,13 +4,13 @@ import { io } from './socket.js';
 import { evaluateTelemetry } from './rules-engine.js';
 
 function parseCodec8(packet: Buffer) {
-  let offset = 1; // Skip Codec ID (0x08)
+  let offset = 1;
   const count = packet.readUInt8(offset); offset += 1;
   const records = [];
 
   for (let i = 0; i < count; i++) {
     const timestamp = Number(packet.readBigUInt64BE(offset)); offset += 8;
-    offset += 1; // Priority (1 byte)
+    offset += 1; // Priority
     const lon = packet.readInt32BE(offset) / 10000000; offset += 4;
     const lat = packet.readInt32BE(offset) / 10000000; offset += 4;
     offset += 2; // Altitude
@@ -18,7 +18,6 @@ function parseCodec8(packet: Buffer) {
     offset += 1; // Satellites
     const speed = packet.readUInt16BE(offset); offset += 2;
 
-    // IO Element
     const eventId = packet.readUInt8(offset); offset += 1;
     const totalIO = packet.readUInt8(offset); offset += 1;
     let ignition = false;
@@ -26,9 +25,9 @@ function parseCodec8(packet: Buffer) {
 
     for (let j = 0; j < totalIO; j++) {
       const ioId = packet.readUInt8(offset); offset += 1;
-      const ioVal = packet.readUInt8(offset); offset += 1; // Simplified 1-byte IO for demo
-      if (ioId === 1) ignition = ioVal === 1; // DIN1
-      if (ioId === 66) voltage = ioVal / 1000; // External Voltage
+      const ioVal = packet.readUInt8(offset); offset += 1;
+      if (ioId === 1) ignition = ioVal === 1;
+      if (ioId === 66) voltage = ioVal / 1000;
     }
 
     records.push({ timestamp, lat, lng: lon, speed, heading: angle, ignition, voltage });
@@ -46,15 +45,12 @@ export function startTeltonikaListener(port = 5027) {
       buffer = Buffer.concat([buffer, chunk]);
 
       if (!isAuthenticated) {
-        if (buffer.length >= 17) {
-          // IMEI packet: 2 bytes length + 15 bytes IMEI
-          if (buffer[0] === 0x00 && buffer[1] === 0x0F) {
-            imei = buffer.subarray(2, 17).toString('ascii');
-            buffer = buffer.subarray(17);
-            isAuthenticated = true;
-            socket.write(Buffer.from([0x01])); // Accept
-            console.log(`[tcp] Teltonika IMEI authenticated: ${imei}`);
-          }
+        if (buffer.length >= 17 && buffer[0] === 0x00 && buffer[1] === 0x0F) {
+          imei = buffer.subarray(2, 17).toString('ascii');
+          buffer = buffer.subarray(17);
+          isAuthenticated = true;
+          socket.write(Buffer.from([0x01]));
+          console.log(`[tcp] Teltonika IMEI authenticated: ${imei}`);
         }
         return;
       }
@@ -76,10 +72,23 @@ export function startTeltonikaListener(port = 5027) {
               
               if (device) {
                 for (const record of records) {
-                  const payload = { ...record, orgId: device.orgId, deviceId: device._id.toString(), timestamp: new Date(record.timestamp).toISOString() };
+                  // Flat payload for the rules engine
+                  const rulePayload = { ...record, orgId: device.orgId, deviceId: device._id.toString(), timestamp: new Date(record.timestamp).toISOString() };
                   
-                  if (io) io.to(`org:${device.orgId}`).emit('telemetry', payload);
-                  evaluateTelemetry(device.orgId, device._id.toString(), payload).catch(console.error);
+                  // Nested payload for the UI (matches MQTT format)
+                  const socketPayload = {
+                    meta: { orgId: device.orgId, deviceId: device._id.toString() },
+                    timestamp: rulePayload.timestamp,
+                    lat: record.lat,
+                    lng: record.lng,
+                    speed: record.speed,
+                    heading: record.heading,
+                    ignition: record.ignition,
+                    voltage: record.voltage
+                  };
+                  
+                  if (io) io.to(`org:${device.orgId}`).emit('telemetry', socketPayload);
+                  evaluateTelemetry(device.orgId, device._id.toString(), rulePayload).catch(console.error);
                   
                   await db.collection('telemetry').insertOne({
                     timestamp: new Date(record.timestamp),

@@ -22,6 +22,7 @@ export function DeviceList({ initialDevices }: { initialDevices: Device[] }) {
     const socket = io('http://localhost:9091', { withCredentials: true });
 
     socket.on('telemetry', (data: TelemetryEvent) => {
+      if (!data || !data.meta || !data.meta.deviceId) return;
       setDevices(prev => prev.map(d => {
         if (d.id === data.meta.deviceId) return { ...d, status: 'online', lastSeenAt: new Date() };
         return d;
