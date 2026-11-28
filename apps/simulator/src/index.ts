@@ -34,7 +34,7 @@ async function run() {
       
       setInterval(() => {
         // Move a bit
-        heading = (heading + (Math.random() - 0.5) * 20) % 360;
+        heading = (heading + (Math.random() - 0.5) * 20 + 360) % 360;
         const rad = (heading * Math.PI) / 180;
         const speedKph = speed + (Math.random() - 0.5) * 5;
         

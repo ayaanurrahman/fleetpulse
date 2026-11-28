@@ -20,7 +20,7 @@ function buildCodec8Packet(imei: string, lat: number, lng: number, speed: number
   const latVal = Math.round(lat * 10000000);
   const lngVal = Math.round(lng * 10000000);
 
-  const record = Buffer.alloc(24 + 4);
+  const record = Buffer.alloc(30);
   record.writeBigUInt64BE(timestamp, 0);
   record.writeUInt8(0, 8); // Priority
   record.writeInt32BE(lngVal, 9);
