@@ -33,6 +33,12 @@ jobs:
       - name: Unit & Integration Tests
         run: pnpm test
 
+      - name: Seed Demo Database
+        run: pnpm --filter @fleetpulse/web exec tsx scripts/seed.ts
+        env:
+          MONGO_URL: mongodb://localhost:27017
+          MONGO_DB: fleetpulse
+
       - name: Install Playwright Browsers
         run: pnpm exec playwright install chromium --with-deps
 
