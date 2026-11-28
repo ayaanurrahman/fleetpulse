@@ -3,26 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
 type DevicePosition = {
-  id: string;
-  name: string;
-  lat: number;
-  lng: number;
-  speed: number;
-  heading: number;
-  ignition: boolean;
-  voltage: number;
-  lastSeen: string;
+  id: string; name: string; lat: number; lng: number; speed: number; heading: number; ignition: boolean; voltage: number; lastSeen: string;
 };
 
 type TelemetryEvent = {
-  meta: { orgId: string; deviceId: string };
-  timestamp: string;
-  lat: number;
-  lng: number;
-  speed: number;
-  heading: number;
-  ignition: boolean;
-  voltage: number;
+  meta: { orgId: string; deviceId: string }; timestamp: string; lat: number; lng: number; speed: number; heading: number; ignition: boolean; voltage: number;
 };
 
 export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] }) {
@@ -37,7 +22,7 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
   useEffect(() => {
     if (map.current || !mapContainer.current) return;
 
-    import('maplibre-gl').then(async (maplibregl) => {
+    Promise.all([import('maplibre-gl'), import('@mapbox/mapbox-gl-draw')]).then(([maplibregl, MapboxDraw]) => {
       if (!mapContainer.current) return;
 
       maplibregl.setWorkerUrl('/maplibre-gl-worker.js');
@@ -45,8 +30,29 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
       map.current = new maplibregl.Map({
         container: mapContainer.current,
         style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
-        center: [23.9, 54.9],
-        zoom: 12,
+        center: [23.9, 54.9], zoom: 12,
+      });
+
+      const Draw = MapboxDraw.default;
+      const draw = new Draw({ displayControlsDefault: false, controls: { polygon: true, trash: true } });
+      
+      // Use import() for the IControl type to avoid namespace issues with dynamic imports
+      map.current.addControl(draw as unknown as import('maplibre-gl').IControl, 'top-right');
+
+      // Cast the event handler to bypass MapLibre's strict event types for Mapbox Draw
+      (map.current as unknown as { on: (event: string, cb: (e: unknown) => void) => void }).on('draw.create', async (e: unknown) => {
+        const evt = e as { features: GeoJSON.Feature[] };
+        const feature = evt.features?.[0];
+        if (!feature || !feature.geometry) return;
+        
+        const name = prompt('Geofence Name:');
+        if (!name) return;
+
+        await fetch('/api/geofences', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, geometry: feature.geometry }),
+        });
       });
 
       map.current.on('load', () => {
@@ -54,166 +60,60 @@ export function FleetMap({ initialDevices }: { initialDevices: DevicePosition[] 
 
         try {
           if (!map.current.hasImage('car-icon')) {
-            const size = 24;
-            const canvas = document.createElement('canvas');
-            canvas.width = size;
-            canvas.height = size;
+            const size = 24; const canvas = document.createElement('canvas');
+            canvas.width = size; canvas.height = size;
             const ctx = canvas.getContext('2d');
             if (ctx) {
-              ctx.beginPath();
-              ctx.moveTo(12, 2);
-              ctx.lineTo(22, 20);
-              ctx.lineTo(2, 20);
-              ctx.closePath();
-              ctx.fillStyle = '#3b82f6';
-              ctx.fill();
-              ctx.strokeStyle = '#1e3a8a';
-              ctx.lineWidth = 2;
-              ctx.stroke();
+              ctx.beginPath(); ctx.moveTo(12, 2); ctx.lineTo(22, 20); ctx.lineTo(2, 20); ctx.closePath();
+              ctx.fillStyle = '#3b82f6'; ctx.fill();
+              ctx.strokeStyle = '#1e3a8a'; ctx.lineWidth = 2; ctx.stroke();
               map.current.addImage('car-icon', ctx.getImageData(0, 0, size, size));
             }
           }
 
-          // GUARD: Prevent React Strict Mode double-mounting errors
           if (!map.current.getSource('fleet')) {
-            map.current.addSource('fleet', {
-              type: 'geojson',
-              data: { type: 'FeatureCollection', features: [] },
-              cluster: true,
-              clusterMaxZoom: 14,
-              clusterRadius: 50,
-            });
-
-            map.current.addLayer({
-              id: 'clusters',
-              type: 'circle',
-              source: 'fleet',
-              filter: ['has', 'point_count'],
-              paint: {
-                'circle-color': '#3b82f6',
-                'circle-radius': ['step', ['get', 'point_count'], 20, 10, 30, 50, 40],
-                'circle-stroke-width': 2,
-                'circle-stroke-color': '#fff',
-              },
-            });
-
-            map.current.addLayer({
-              id: 'cluster-count',
-              type: 'symbol',
-              source: 'fleet',
-              filter: ['has', 'point_count'],
-              layout: {
-                'text-field': '{point_count_abbreviated}',
-                'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
-                'text-size': 12,
-              },
-              paint: { 'text-color': '#fff' },
-            });
-
-            map.current.addLayer({
-              id: 'unclustered-point',
-              type: 'symbol',
-              source: 'fleet',
-              filter: ['!', ['has', 'point_count']],
-              layout: {
-                'icon-image': 'car-icon',
-                'icon-rotate': ['get', 'heading'],
-                'icon-rotation-alignment': 'map',
-                'icon-allow-overlap': true,
-                'icon-size': 1.2,
-              },
-            });
+            map.current.addSource('fleet', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterMaxZoom: 14, clusterRadius: 50 });
+            map.current.addLayer({ id: 'clusters', type: 'circle', source: 'fleet', filter: ['has', 'point_count'], paint: { 'circle-color': '#3b82f6', 'circle-radius': ['step', ['get', 'point_count'], 20, 10, 30, 50, 40], 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
+            map.current.addLayer({ id: 'cluster-count', type: 'symbol', source: 'fleet', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'], 'text-size': 12 }, paint: { 'text-color': '#fff' } });
+            map.current.addLayer({ id: 'unclustered-point', type: 'symbol', source: 'fleet', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': 'car-icon', 'icon-rotate': ['get', 'heading'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': 1.2 } });
 
             map.current.on('click', 'unclustered-point', (e) => {
               if (!e.features || !e.features[0] || !map.current) return;
               const feature = e.features[0];
-              const coords = feature.geometry as { coordinates: [number, number] };
+              
+              // Strict geometry check
+              if (feature.geometry.type !== 'Point') return;
+              const coords = feature.geometry as GeoJSON.Point;
+              
               const props = feature.properties;
               if (!props || !coords) return;
 
               new maplibregl.Popup()
-                .setLngLat(coords.coordinates)
-                .setHTML(`
-                  <div style="font-family: sans-serif; font-size: 14px;">
-                    <strong style="font-size: 16px;">${props.name}</strong><br/>
-                    <hr style="margin: 8px 0;"/>
-                    Speed: ${Math.round(props.speed)} km/h<br/>
-                    Ignition: ${props.ignition ? 'ON' : 'OFF'}<br/>
-                    Voltage: ${Number(props.voltage).toFixed(1)} V<br/>
-                    Last seen: ${new Date(props.lastSeen).toLocaleTimeString()}
-                  </div>
-                `)
+                .setLngLat(coords.coordinates as [number, number])
+                .setHTML(`<div style="font-family: sans-serif; font-size: 14px;"><strong style="font-size: 16px;">${props.name}</strong><br/><hr style="margin: 8px 0;"/>Speed: ${Math.round(props.speed)} km/h<br/>Ignition: ${props.ignition ? 'ON' : 'OFF'}<br/>Voltage: ${Number(props.voltage).toFixed(1)} V<br/>Last seen: ${new Date(props.lastSeen).toLocaleTimeString()}</div>`)
                 .addTo(map.current);
             });
-
-            map.current.on('mouseenter', 'unclustered-point', () => {
-              if (map.current) map.current.getCanvas().style.cursor = 'pointer';
-            });
-            map.current.on('mouseleave', 'unclustered-point', () => {
-              if (map.current) map.current.getCanvas().style.cursor = '';
-            });
           }
-        } catch (err) {
-          console.error('Failed to load map assets', err);
-        }
+        } catch (err) { console.error('Failed to load map assets', err); }
       });
     });
 
-    return () => {
-      if (map.current) {
-        map.current.remove();
-        map.current = null;
-      }
-    };
+    return () => { if (map.current) { map.current.remove(); map.current = null; } };
   }, []);
 
   useEffect(() => {
     const socket = io('http://localhost:9091', { withCredentials: true });
-
     socket.on('telemetry', (data: TelemetryEvent) => {
-      setDevices(prev => ({
-        ...prev,
-        [data.meta.deviceId]: {
-          id: data.meta.deviceId,
-          name: prev[data.meta.deviceId]?.name || 'Unknown',
-          lat: data.lat,
-          lng: data.lng,
-          speed: data.speed,
-          heading: data.heading,
-          ignition: data.ignition,
-          voltage: data.voltage,
-          lastSeen: data.timestamp,
-        }
-      }));
+      setDevices(prev => ({ ...prev, [data.meta.deviceId]: { id: data.meta.deviceId, name: prev[data.meta.deviceId]?.name || 'Unknown', lat: data.lat, lng: data.lng, speed: data.speed, heading: data.heading, ignition: data.ignition, voltage: data.voltage, lastSeen: data.timestamp } }));
     });
-
     return () => { socket.disconnect(); };
   }, []);
 
   useEffect(() => {
     if (!map.current || !map.current.getSource('fleet')) return;
-
-    const features = Object.values(devices).map(d => ({
-      type: 'Feature' as const,
-      geometry: { type: 'Point' as const, coordinates: [d.lng, d.lat] },
-      properties: {
-        id: d.id,
-        name: d.name,
-        speed: d.speed,
-        heading: d.heading,
-        ignition: d.ignition,
-        voltage: d.voltage,
-        lastSeen: d.lastSeen,
-      },
-    }));
-
-    (map.current.getSource('fleet') as import('maplibre-gl').GeoJSONSource).setData({
-      type: 'FeatureCollection',
-      features,
-    });
+    const features = Object.values(devices).map(d => ({ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [d.lng, d.lat] }, properties: { id: d.id, name: d.name, speed: d.speed, heading: d.heading, ignition: d.ignition, voltage: d.voltage, lastSeen: d.lastSeen } }));
+    (map.current.getSource('fleet') as import('maplibre-gl').GeoJSONSource).setData({ type: 'FeatureCollection', features });
   }, [devices]);
 
-  return (
-    <div ref={mapContainer} style={{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden' }} />
-  );
+  return <div ref={mapContainer} style={{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden' }} />;
 }

@@ -3,6 +3,7 @@ import { db } from './db.js';
 import { telemetrySchema, type Telemetry } from '@fleetpulse/shared';
 import { ObjectId } from 'mongodb';
 import { io } from './socket.js';
+import { evaluateTelemetry } from './rules-engine.js';
 
 const mqttUrl = process.env.MQTT_URL || 'mqtt://localhost:1883';
 const INGEST_USER = 'ingest';
@@ -47,12 +48,13 @@ export function startIngest() {
         voltage: parsed.voltage,
       };
 
-      // 1. Emit to Socket.io immediately (Real-time)
       if (io) {
         io.to(`org:${parsed.orgId}`).emit('telemetry', doc);
       }
 
-      // 2. Buffer for Time-Series DB
+      // Evaluate rules asynchronously (don't block ingest)
+      evaluateTelemetry(parsed.orgId, parsed.deviceId, parsed).catch(console.error);
+
       buffer.push(doc);
       processedCount++;
       
@@ -60,7 +62,6 @@ export function startIngest() {
       latencies.push(latency);
       if (latencies.length > 1000) latencies.shift();
 
-      // 3. Update lastSeen (fire and forget)
       if (ObjectId.isValid(parsed.deviceId)) {
         db.collection('devices').updateOne(
           { _id: new ObjectId(parsed.deviceId) },
@@ -72,7 +73,6 @@ export function startIngest() {
     }
   });
 
-  // Flush buffer every 250ms
   setInterval(async () => {
     if (buffer.length === 0) return;
     const batch = [...buffer];

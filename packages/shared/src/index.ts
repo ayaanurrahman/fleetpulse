@@ -13,3 +13,17 @@ export const telemetrySchema = z.object({
 });
 
 export type Telemetry = z.infer<typeof telemetrySchema>;
+
+export type AlertType = 'overspeed' | 'low_battery' | 'offline' | 'geofence_enter' | 'geofence_exit';
+
+export interface AlertPayload {
+  _id: string;
+  orgId: string;
+  deviceId: string;
+  deviceName: string;
+  type: AlertType;
+  message: string;
+  state: 'open' | 'acked';
+  createdAt: string;
+  ackedBy?: string;
+}
