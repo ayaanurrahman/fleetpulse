@@ -15,18 +15,24 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  // Fetch data when device or range changes
-  useEffect(() => {
-    if (!selectedDevice) return;
-    setLoading(true);
-
+  // Compute start/end dates based on range
+  const getTimeRange = () => {
     const end = new Date();
     const start = new Date();
     if (range === '15m') start.setMinutes(end.getMinutes() - 15);
     if (range === '1h') start.setHours(end.getHours() - 1);
     if (range === '24h') start.setHours(end.getHours() - 24);
+    return { start: start.toISOString(), end: end.toISOString() };
+  };
 
-    fetch(`/api/history?deviceId=${selectedDevice}&start=${start.toISOString()}&end=${end.toISOString()}`)
+  // Fetch data when device or range changes
+  useEffect(() => {
+    if (!selectedDevice) return;
+    setLoading(true);
+
+    const { start, end } = getTimeRange();
+
+    fetch(`/api/history?deviceId=${selectedDevice}&start=${start}&end=${end}`)
       .then(res => res.json())
       .then((resData: HistoryPoint[]) => {
         setData(resData);
@@ -98,13 +104,11 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
     if (data.length > 0 && map.current.getSource('route')) {
       const coords = data.map(d => [d.lng, d.lat]);
       
-      // Update Route Line
       (map.current.getSource('route') as import('maplibre-gl').GeoJSONSource).setData({
         type: 'FeatureCollection',
         features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} }]
       });
 
-      // Update Marker
       const current = data[currentIndex];
       if (current) {
         (map.current.getSource('marker') as import('maplibre-gl').GeoJSONSource).setData({
@@ -112,7 +116,6 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
           features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [current.lng, current.lat] }, properties: {} }]
         });
 
-        // Optionally pan the map to the marker if scrubber is moving
         if (currentIndex === data.length - 1) {
           map.current.flyTo({ center: [current.lng, current.lat], zoom: 14 });
         }
@@ -120,7 +123,19 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
     }
   }, [data, currentIndex]);
 
-  // Format time for charts
+  const handleExport = () => {
+    const { start, end } = getTimeRange();
+    const url = `/api/history/export?deviceId=${selectedDevice}&start=${start}&end=${end}`;
+    
+    // Create a temporary anchor element to trigger the browser's download behavior
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `trip_export_${range}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
   const chartData = data.map(d => ({
     ...d,
     time: new Date(d.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -131,10 +146,10 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Controls */}
-      <div style={{ display: 'flex', gap: 16, background: '#fff', padding: 16, borderRadius: 8 }}>
+      <div style={{ display: 'flex', gap: 16, background: '#fff', padding: 16, borderRadius: 8, alignItems: 'flex-end' }}>
         <div>
           <label style={{ display: 'block', fontSize: 12, color: '#666', marginBottom: 4 }}>Device</label>
-          <select value={selectedDevice} onChange={e => setSelectedDevice(e.target.value)} style={{ padding: 8, borderRadius: 4, border: '1px solid #ccc' }}>
+          <select value={selectedDevice} onChange={e => setSelectedDevice(e.target.value)} style={{ padding: 8, borderRadius: 4, border: '1px solid #ccc', minWidth: 200 }}>
             {devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </div>
@@ -145,6 +160,23 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
             <option value="1h">Last 1 Hour</option>
             <option value="24h">Last 24 Hours</option>
           </select>
+        </div>
+        <div style={{ marginLeft: 'auto' }}>
+          <button 
+            onClick={handleExport}
+            disabled={data.length === 0 || loading}
+            style={{ 
+              padding: '8px 16px', 
+              background: data.length === 0 ? '#ccc' : '#000', 
+              color: '#fff', 
+              border: 'none', 
+              borderRadius: 4, 
+              cursor: data.length === 0 ? 'not-allowed' : 'pointer',
+              fontWeight: 'bold'
+            }}
+          >
+            ↓ Export CSV
+          </button>
         </div>
       </div>
 

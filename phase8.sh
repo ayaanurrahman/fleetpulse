@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 ###############################################################################
-# FleetPulse — Phase 7 bootstrap
-# History & Trip Playback (F5)
+# FleetPulse — Phase 8 bootstrap
+# CSV Export (F8)
 ###############################################################################
 
 set -eu
@@ -12,12 +12,9 @@ if [ ! -d "apps/web" ]; then
   exit 1
 fi
 
-echo "▶ 1. Installing Recharts..."
-pnpm --filter @fleetpulse/web add recharts
-
-echo "▶ 2. Building the History API with Downsampling..."
-mkdir -p apps/web/app/api/history
-cat > apps/web/app/api/history/route.ts <<'EOF'
+echo "▶ 1. Building the CSV Export API..."
+mkdir -p apps/web/app/api/history/export
+cat > apps/web/app/api/history/export/route.ts <<'EOF'
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { withAuth } from '@/lib/api-wrapper';
@@ -32,7 +29,10 @@ export const GET = withAuth(['admin', 'operator', 'viewer'], async (req, user) =
     return NextResponse.json({ error: 'Missing parameters' }, { status: 400 });
   }
 
-  // Fetch raw data from MongoDB
+  const device = await db.collection('devices').findOne({ _id: new (await import('mongodb')).ObjectId(deviceId) });
+  const deviceName = device ? device.name.replace(/[^a-z0-9]/gi, '_') : 'unknown';
+
+  // Fetch raw data
   const docs = await db.collection('telemetry')
     .find({
       'meta.deviceId': deviceId,
@@ -42,75 +42,34 @@ export const GET = withAuth(['admin', 'operator', 'viewer'], async (req, user) =
     .sort({ timestamp: 1 })
     .toArray();
 
-  if (docs.length === 0) return NextResponse.json([]);
-
-  // Downsampling: If we have more than 500 points, bucket them by time
-  // so 24h of data doesn't kill the browser.
-  const MAX_POINTS = 500;
-  if (docs.length <= MAX_POINTS) {
-    return NextResponse.json(docs.map(d => ({
-      timestamp: d.timestamp,
-      lat: d.lat,
-      lng: d.lng,
-      speed: d.speed,
-      voltage: d.voltage
-    })));
-  }
-
-  const bucketSize = Math.ceil(docs.length / MAX_POINTS);
-  const downsampled = [];
+  // Build CSV string
+  const headers = ['Timestamp', 'Latitude', 'Longitude', 'Speed (km/h)', 'Heading', 'Ignition', 'Voltage (V)'].join(',');
   
-  for (let i = 0; i < docs.length; i += bucketSize) {
-    const chunk = docs.slice(i, i + bucketSize);
-    // Take the first item of each bucket as the representative point
-    const representative = chunk[0];
-    downsampled.push({
-      timestamp: representative.timestamp,
-      lat: representative.lat,
-      lng: representative.lng,
-      speed: representative.speed,
-      voltage: representative.voltage
-    });
-  }
+  const rows = docs.map(d => {
+    return [
+      d.timestamp.toISOString(),
+      d.lat,
+      d.lng,
+      d.speed,
+      d.heading,
+      d.ignition ? 'ON' : 'OFF',
+      d.voltage
+    ].join(',');
+  });
 
-  return NextResponse.json(downsampled);
+  const csv = [headers, ...rows].join('\n');
+
+  return new NextResponse(csv, {
+    headers: {
+      'Content-Type': 'text/csv',
+      'Content-Disposition': `attachment; filename="trip_${deviceName}_${start.split('T')[0]}.csv"`,
+    },
+  });
 });
 EOF
 
-echo "▶ 3. Updating Sidebar Navigation..."
-# Insert the History link
-sed -i '' "s|<Link href=\"/dashboard/rules\" style={{ color: '#a1a1aa', textDecoration: 'none' }}>Rules</Link>|<Link href=\"/dashboard/rules\" style={{ color: '#a1a1aa', textDecoration: 'none' }}>Rules</Link>\n          <Link href=\"/dashboard/history\" style={{ color: '#a1a1aa', textDecoration: 'none' }}>History</Link>|" apps/web/app/dashboard/layout.tsx
-
-echo "▶ 4. Building the History Page..."
-mkdir -p apps/web/app/dashboard/history
-
-cat > apps/web/app/dashboard/history/page.tsx <<'EOF'
-import { db } from '@/lib/db';
-import { cookies } from 'next/headers';
-import { verifyAccessToken } from '@/lib/auth';
-import { HistoryPlayer } from './HistoryPlayer';
-
-export default async function HistoryPage() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('access_token')?.value;
-  if (!token) return null;
-
-  const payload = await verifyAccessToken(token);
-  if (!payload) return null;
-
-  const devices = await db.collection('devices').find({ orgId: payload.orgId }).toArray();
-  const mappedDevices = devices.map(d => ({ id: d._id.toString(), name: d.name }));
-
-  return (
-    <div style={{ height: 'calc(100vh - 64px)', display: 'flex', flexDirection: 'column' }}>
-      <h1 style={{ marginTop: 0 }}>Trip Playback</h1>
-      <HistoryPlayer devices={mappedDevices} />
-    </div>
-  );
-}
-EOF
-
-echo "▶ 5. Building the HistoryPlayer Component (Map + Charts + Scrubber)..."
+echo "▶ 2. Adding the Download Button to the UI..."
+# We inject the download button next to the device selector
 cat > apps/web/app/dashboard/history/HistoryPlayer.tsx <<'EOF'
 'use client';
 import { useEffect, useRef, useState } from 'react';
@@ -129,18 +88,24 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  // Fetch data when device or range changes
-  useEffect(() => {
-    if (!selectedDevice) return;
-    setLoading(true);
-
+  // Compute start/end dates based on range
+  const getTimeRange = () => {
     const end = new Date();
     const start = new Date();
     if (range === '15m') start.setMinutes(end.getMinutes() - 15);
     if (range === '1h') start.setHours(end.getHours() - 1);
     if (range === '24h') start.setHours(end.getHours() - 24);
+    return { start: start.toISOString(), end: end.toISOString() };
+  };
 
-    fetch(`/api/history?deviceId=${selectedDevice}&start=${start.toISOString()}&end=${end.toISOString()}`)
+  // Fetch data when device or range changes
+  useEffect(() => {
+    if (!selectedDevice) return;
+    setLoading(true);
+
+    const { start, end } = getTimeRange();
+
+    fetch(`/api/history?deviceId=${selectedDevice}&start=${start}&end=${end}`)
       .then(res => res.json())
       .then((resData: HistoryPoint[]) => {
         setData(resData);
@@ -212,13 +177,11 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
     if (data.length > 0 && map.current.getSource('route')) {
       const coords = data.map(d => [d.lng, d.lat]);
       
-      // Update Route Line
       (map.current.getSource('route') as import('maplibre-gl').GeoJSONSource).setData({
         type: 'FeatureCollection',
         features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} }]
       });
 
-      // Update Marker
       const current = data[currentIndex];
       if (current) {
         (map.current.getSource('marker') as import('maplibre-gl').GeoJSONSource).setData({
@@ -226,7 +189,6 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
           features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [current.lng, current.lat] }, properties: {} }]
         });
 
-        // Optionally pan the map to the marker if scrubber is moving
         if (currentIndex === data.length - 1) {
           map.current.flyTo({ center: [current.lng, current.lat], zoom: 14 });
         }
@@ -234,7 +196,19 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
     }
   }, [data, currentIndex]);
 
-  // Format time for charts
+  const handleExport = () => {
+    const { start, end } = getTimeRange();
+    const url = `/api/history/export?deviceId=${selectedDevice}&start=${start}&end=${end}`;
+    
+    // Create a temporary anchor element to trigger the browser's download behavior
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `trip_export_${range}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
   const chartData = data.map(d => ({
     ...d,
     time: new Date(d.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -245,10 +219,10 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Controls */}
-      <div style={{ display: 'flex', gap: 16, background: '#fff', padding: 16, borderRadius: 8 }}>
+      <div style={{ display: 'flex', gap: 16, background: '#fff', padding: 16, borderRadius: 8, alignItems: 'flex-end' }}>
         <div>
           <label style={{ display: 'block', fontSize: 12, color: '#666', marginBottom: 4 }}>Device</label>
-          <select value={selectedDevice} onChange={e => setSelectedDevice(e.target.value)} style={{ padding: 8, borderRadius: 4, border: '1px solid #ccc' }}>
+          <select value={selectedDevice} onChange={e => setSelectedDevice(e.target.value)} style={{ padding: 8, borderRadius: 4, border: '1px solid #ccc', minWidth: 200 }}>
             {devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </div>
@@ -259,6 +233,23 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
             <option value="1h">Last 1 Hour</option>
             <option value="24h">Last 24 Hours</option>
           </select>
+        </div>
+        <div style={{ marginLeft: 'auto' }}>
+          <button 
+            onClick={handleExport}
+            disabled={data.length === 0 || loading}
+            style={{ 
+              padding: '8px 16px', 
+              background: data.length === 0 ? '#ccc' : '#000', 
+              color: '#fff', 
+              border: 'none', 
+              borderRadius: 4, 
+              cursor: data.length === 0 ? 'not-allowed' : 'pointer',
+              fontWeight: 'bold'
+            }}
+          >
+            ↓ Export CSV
+          </button>
         </div>
       </div>
 
@@ -322,7 +313,7 @@ export function HistoryPlayer({ devices }: { devices: Device[] }) {
 }
 EOF
 
-echo "▶ 6. Validating types and linting..."
+echo "▶ 3. Validating types and linting..."
 pnpm typecheck
 pnpm lint
 
@@ -330,12 +321,12 @@ pnpm lint
 if [ -d .git ]; then
   echo "▶ git commit"
   git add -A
-  git commit -qm "Phase 7: History API with Downsampling, Recharts, and Trip Playback"
+  git commit -qm "Phase 8: CSV Export functionality"
 fi
 
 echo ""
-echo "✅  Phase 7 complete."
+echo "✅  Phase 8 complete."
 echo "1. Stop your dev server (Ctrl+C)."
 echo "2. Run 'pnpm dev'."
 echo "3. Go to http://localhost:3000/dashboard/history"
-echo "4. Select a device and drag the scrubber!"
+echo "4. Click the '↓ Export CSV' button."
