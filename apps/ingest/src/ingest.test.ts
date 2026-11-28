@@ -11,15 +11,17 @@ describe('MQTT Ingest Integration', () => {
   const deviceId = new ObjectId().toString();
 
   beforeAll(async () => {
-    // Assume Docker is running (CI workflow handles this)
     await initDb();
     await db.collection('telemetry').deleteMany({}); 
     
     ingestServer = startIngest();
     mqttClient = mqtt.connect('mqtt://localhost:1883', { username: 'ingest', password: 'ingest-secret' });
     
-    await new Promise(resolve => mqttClient.on('connect', resolve));
-  }, 15000);
+    await new Promise((resolve, reject) => {
+      mqttClient.on('connect', resolve);
+      mqttClient.on('error', reject); // Fail fast if broker is down
+    });
+  }, 30000); // Increase timeout to 30s for slow CI runners
 
   afterAll(async () => {
     mqttClient.end();
