@@ -5,6 +5,7 @@ import { startMetricsServer } from './metrics.js';
 import { startSocketServer } from './socket.js';
 import { startOfflineCheck } from './rules-engine.js';
 import { startTeltonikaListener } from './teltonika.js';
+import { startDemoSimulator } from './demo.js';
 
 async function main() {
   await initDb();
@@ -14,6 +15,11 @@ async function main() {
   
   const { getMetrics } = startIngest();
   startMetricsServer(getMetrics);
+
+  // If DEMO_MODE is true, start the internal simulator
+  if (process.env.DEMO_MODE === 'true') {
+    await startDemoSimulator();
+  }
 }
 
 main().catch(console.error);
