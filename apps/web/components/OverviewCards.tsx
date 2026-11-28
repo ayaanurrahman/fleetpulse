@@ -1,28 +1,23 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
+import { useLanguage } from './LanguageProvider';
 
 type Stats = { onlineCount: number; totalDevices: number; avgSpeed: number; distanceToday: string; openAlerts: number };
-
-// Define the strict type for the socket payload
-type TelemetryEvent = {
-  speed: number;
-};
+type TelemetryEvent = { speed: number };
 
 export function OverviewCards({ initialStats }: { initialStats: Stats }) {
   const [stats, setStats] = useState(initialStats);
+  const { t } = useLanguage();
 
   useEffect(() => {
     const socket = io('http://localhost:9091', { withCredentials: true });
-    
     socket.on('telemetry', (data: TelemetryEvent) => {
-      // Simple live update for avg speed
       setStats(prev => ({
         ...prev,
-        avgSpeed: Math.round((prev.avgSpeed * 0.9) + (data.speed * 0.1)), // Smooth average
+        avgSpeed: Math.round((prev.avgSpeed * 0.9) + (data.speed * 0.1)),
       }));
     });
-
     return () => { socket.disconnect(); };
   }, []);
 
@@ -33,19 +28,19 @@ export function OverviewCards({ initialStats }: { initialStats: Stats }) {
   return (
     <div style={{ display: 'flex', gap: 16, marginBottom: 32 }}>
       <div style={cardStyle}>
-        <p style={labelStyle}>Online</p>
+        <p style={labelStyle}>{t.online}</p>
         <p style={valueStyle}>{stats.onlineCount} <span style={{ fontSize: 16, color: '#a1a1aa', fontWeight: 'normal' }}>/ {stats.totalDevices}</span></p>
       </div>
       <div style={cardStyle}>
-        <p style={labelStyle}>Avg Speed</p>
+        <p style={labelStyle}>{t.avgSpeed}</p>
         <p style={valueStyle}>{stats.avgSpeed} <span style={{ fontSize: 16, color: '#a1a1aa', fontWeight: 'normal' }}>km/h</span></p>
       </div>
       <div style={cardStyle}>
-        <p style={labelStyle}>Distance Today</p>
+        <p style={labelStyle}>{t.distanceToday}</p>
         <p style={valueStyle}>{stats.distanceToday}</p>
       </div>
       <div style={cardStyle}>
-        <p style={labelStyle}>Open Alerts</p>
+        <p style={labelStyle}>{t.openAlerts}</p>
         <p style={{ ...valueStyle, color: stats.openAlerts > 0 ? '#ef4444' : '#18181b' }}>{stats.openAlerts}</p>
       </div>
     </div>
