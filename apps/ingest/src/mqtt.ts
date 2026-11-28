@@ -52,7 +52,6 @@ export function startIngest() {
         io.to(`org:${parsed.orgId}`).emit('telemetry', doc);
       }
 
-      // Evaluate rules asynchronously (don't block ingest)
       evaluateTelemetry(parsed.orgId, parsed.deviceId, parsed).catch(console.error);
 
       buffer.push(doc);
@@ -73,7 +72,7 @@ export function startIngest() {
     }
   });
 
-  setInterval(async () => {
+  const flushInterval = setInterval(async () => {
     if (buffer.length === 0) return;
     const batch = [...buffer];
     buffer.length = 0;
@@ -84,5 +83,12 @@ export function startIngest() {
     }
   }, 250);
 
-  return { client, getMetrics: () => ({ processedCount, latencies }) };
+  return { 
+    client, 
+    getMetrics: () => ({ processedCount, latencies }),
+    stop: () => {
+      clearInterval(flushInterval);
+      client.end();
+    }
+  };
 }

@@ -1,10 +1,23 @@
 # FleetPulse
 
-Real-time IoT fleet dashboard (Phase 0 skeleton).
+Real-time IoT fleet dashboard built with Next.js 15/16, MapLibre GL, MQTT, and MongoDB Time-Series.
 
-## Dev quickstart
+## Live Demo
+**URL:** `https://your-deployed-url.com`  
+**Login:** Click "Try Demo" on the login page.
 
-```bash
-cp .env.example .env
-pnpm install
-pnpm dev
+## Architecture
+```text
+[Device Simulator] 
+       │ (MQTT: fleet/{orgId}/{deviceId}/telemetry)
+       ▼
+[Mosquitto Broker] 
+       │ (Authenticated via ACL)
+       ▼
+[Node.js Ingest Service] 
+       ├─► Zod Validation
+       ├─► Socket.io (Real-time UI updates)
+       ├─► Rules Engine (Geofence, Overspeed, Offline)
+       └─► MongoDB (Batched Time-Series writes every 250ms)
+       ▼
+[Next.js Web App] (MapLibre + Recharts)

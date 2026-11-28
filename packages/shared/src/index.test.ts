@@ -4,6 +4,8 @@ import { telemetrySchema } from './index.js';
 describe('telemetrySchema', () => {
   it('accepts a valid payload', () => {
     const payload = {
+      orgId: 'org1',
+      deviceId: 'device1',
       lat: 54.9,
       lng: 23.9,
       speed: 12,
@@ -17,6 +19,8 @@ describe('telemetrySchema', () => {
 
   it('rejects out-of-range latitude', () => {
     const payload = {
+      orgId: 'org1',
+      deviceId: 'device1',
       lat: 999,
       lng: 23.9,
       speed: 12,
