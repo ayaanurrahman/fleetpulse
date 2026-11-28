@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import mqtt from 'mqtt';
 import { startIngest } from './mqtt.js';
 import { initDb, client as mongoClient, db } from './db.js';
-import { execSync } from 'child_process';
 import { ObjectId } from 'mongodb';
 
 describe('MQTT Ingest Integration', () => {
@@ -12,27 +11,20 @@ describe('MQTT Ingest Integration', () => {
   const deviceId = new ObjectId().toString();
 
   beforeAll(async () => {
-    try {
-      execSync('docker compose up -d', { cwd: '../../' });
-    } catch {
-      console.warn('Docker compose up failed, assuming services are running.');
-    }
-    await new Promise(r => setTimeout(r, 2000));
-    
+    // Assume Docker is running (CI workflow handles this)
     await initDb();
     await db.collection('telemetry').deleteMany({}); 
     
     ingestServer = startIngest();
     mqttClient = mqtt.connect('mqtt://localhost:1883', { username: 'ingest', password: 'ingest-secret' });
     
-    // Wait for MQTT client to connect
     await new Promise(resolve => mqttClient.on('connect', resolve));
   }, 15000);
 
   afterAll(async () => {
     mqttClient.end();
     await mongoClient.close();
-    ingestServer.stop(); // Clear the interval so Vitest can exit
+    ingestServer.stop();
   });
 
   it('processes a valid message and writes to time-series DB', async () => {

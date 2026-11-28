@@ -24,11 +24,14 @@ jobs:
           pnpm lint
           pnpm typecheck
 
-      - name: Unit Tests
-        run: pnpm test
-
       - name: Start Docker (Mosquitto/Mongo)
         run: docker compose up -d
+
+      - name: Wait for Mongo & Mosquitto
+        run: sleep 5
+
+      - name: Unit & Integration Tests
+        run: pnpm test
 
       - name: Install Playwright Browsers
         run: pnpm exec playwright install chromium --with-deps
